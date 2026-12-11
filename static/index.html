@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forever Terminal: Commodity Screener</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="toolbar" role="toolbar" aria-label="Main toolbar">
+  <div class="brand"><span class="logo" aria-hidden="true"></span>Forever Terminal</div>
+  <div class="grp" title="Auction house (MT5: trade server)">
+    <select id="region" aria-label="Region"><option value="eu">EU</option><option value="us">US</option></select>
+    <select id="set" aria-label="Realm type"></select>
+    <select id="faction" aria-label="Faction house"><option value="alliance">Alliance</option><option value="horde">Horde</option><option value="neutral">Blackwater</option></select>
+  </div>
+  <div class="grp seg" id="tfs" aria-label="Timeframe">
+    <button data-tf="H1" title="Hourly, last 7 days">H1</button><button data-tf="H4" title="4 hours, last 7 days">H4</button><button data-tf="D1" title="Daily, up to 90 days">D1</button><button data-tf="W1" title="Weekly">W1</button>
+  </div>
+  <div class="grp seg" id="ctypes" aria-label="Chart type">
+    <button data-ct="bar" title="Bar chart (Alt+1)">Bars</button><button data-ct="candle" title="Candlesticks (Alt+2)">Candles</button><button data-ct="line" title="Line chart (Alt+3)">Line</button><button data-ct="area" title="Area">Area</button>
+  </div>
+  <div class="grp seg" id="inds" aria-label="Indicators">
+    <button data-ind="ma" title="Simple moving average, 20">MA</button><button data-ind="ema" title="Exponential moving average, 9">EMA</button><button data-ind="bb" title="Bollinger Bands 20, 2">BB</button><button data-ind="ask" title="Ask line: lowest buyout">Ask</button><button data-ind="med" title="Median listed price">Med</button><button data-ind="vol" title="Supply: units offered under each candle, with MA(20)">Supply</button><button data-ind="vpa" title="Volume price action: relative volume coloured by how price and supply moved; markers on the chart">VPA</button><button data-ind="rsi" title="RSI 14 sub-window">RSI</button><button data-ind="dfill" title="H1/H4: show the days before the first hourly scan as daily bars. Switch off to see hourly bars only">Daily hist.</button><button data-ind="dhl" title="Daily high and low of the market value on hourly charts">Day H/L</button><button data-ind="sun" title="Shade Sundays">Sun</button><button data-ind="tue" title="Shade Tuesdays">Tue</button>
+  </div>
+  <div class="grp right">
+    <input id="search" type="search" placeholder="Find symbol…  ( / )" autocomplete="off" aria-label="Find symbol">
+    <div id="searchRes" class="dropdown" hidden></div>
+    <button id="refresh" title="Reload the auction house now (F5)">⟳ Refresh</button>
+  </div>
+</header>
+
+<main class="ws" id="ws">
+  <section class="center panel">
+    <div class="chead" id="chead"></div>
+    <div class="cwrap"><canvas id="chart"></canvas></div>
+  </section>
+
+  <aside class="right">
+    <section class="panel"><h2 title="Values of the bar under the crosshair (or the latest bar), plus item statistics. Hover a label for its meaning">Data Window</h2><div id="dw" class="kv"></div></section>
+    <section class="panel"><h2 title="The same item on every auction house of the region, to spot price differences">All Houses <span class="muted">· this item, region-wide</span></h2><div id="houses"></div></section>
+    <section class="panel grow"><h2 title="In-game tooltip of the item">Item</h2><div id="tooltip" class="ttip"></div></section>
+  </aside>
+</main>
+
+<section class="toolbox panel" id="toolbox">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="watch" title="Your watchlist (Ctrl+M); its items are archived hourly in the background">Market Watch <span class="muted" id="mwCount"></span></button>
+    <button role="tab" data-tab="nav" title="Item classes; pick one to filter the Screener">Navigator</button>
+    <button role="tab" data-tab="screener" title="All items with metrics; filter with presets and conditions">Screener</button>
+    <button role="tab" data-tab="deals" title="Sniper: items listed below your value string">Deals</button>
+    <button role="tab" data-tab="crafting" title="Recipe costs, profits and shopping lists">Crafting</button>
+    <button role="tab" data-tab="groups" title="TSM-style groups with Auctioning and Shopping operations">Groups &amp; Operations</button>
+    <button role="tab" data-tab="ledger" title="Your purchases and sales: average cost and profit">Ledger</button>
+    <button role="tab" data-tab="alerts" title="Price alerts with sound and notifications">Alerts <span id="alertBadge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="journal" title="Log of data requests, errors and events">Journal</button>
+    <span class="grow"></span>
+    <button id="tbToggle" class="ghost" title="Show or hide the Toolbox (Ctrl+T)">▾</button>
+  </div>
+  <div class="tabbody" id="tab-watch" hidden>
+    <div class="mwhead"><span title="Item name. Click to chart, right-click for actions">Symbol</span><span title="Lowest buyout: the cheapest unit you can buy now">Ask</span><span title="Market value: average of the cheapest 15% of listed units">Market</span><span title="Depth spread: (Median − Ask) ÷ Median. High = few units near the cheapest price">Spread</span><span title="Change of the market value over 24 hours">24h</span><span title="Change of the market value over 7 days">7d</span><span title="Units listed now">Supply</span><span title="TSM: units sold per day in one house">Sold/day</span><span title="Hourly data kept by the local archive since this date">Hourly since</span></div>
+    <div id="mw" class="mwbody" role="listbox" aria-label="Market Watch symbols"></div>
+  </div>
+  <div class="tabbody" id="tab-nav" hidden>
+    <p class="muted navhint">Pick a class or subclass to filter the Screener.</p>
+    <div id="navTree" class="tree"></div>
+  </div>
+  <div class="tabbody" id="tab-screener"></div>
+  <div class="tabbody" id="tab-deals" hidden></div>
+  <div class="tabbody" id="tab-crafting" hidden></div>
+  <div class="tabbody" id="tab-groups" hidden></div>
+  <div class="tabbody" id="tab-ledger" hidden></div>
+  <div class="tabbody" id="tab-alerts" hidden></div>
+  <div class="tabbody" id="tab-journal" hidden></div>
+</section>
+
+<footer class="status">
+  <span id="conn" class="conn" title="Connection to the local server and the Umbral Market API">Connecting…</span>
+  <span id="stHouse" title="Region · realm type · faction of the auction house you are viewing"></span>
+  <span id="stScan"></span>
+  <span id="stNext"></span>
+  <span class="grow"></span>
+  <span class="muted">F1 shortcuts</span>
+  <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener">Data by Umbral Market</a>
+</footer>
+
+<div id="ctx" class="ctxmenu" hidden role="menu"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<dialog id="help">
+  <h3>Keyboard shortcuts</h3>
+  <table class="keys">
+    <tr><td>/</td><td>Find symbol</td></tr>
+    <tr><td>↑ ↓, Enter</td><td>Move through the screener, open the chart</td></tr>
+    <tr><td>Alt+1 / 2 / 3</td><td>Bars / Candles / Line</td></tr>
+    <tr><td>+ / −</td><td>Zoom chart</td></tr>
+    <tr><td>← → , Home, End</td><td>Scroll chart, jump to start or end</td></tr>
+    <tr><td>Ctrl+M</td><td>Open Market Watch (bottom)</td></tr>
+    <tr><td>Ctrl+D</td><td>Show or hide the Data Window column</td></tr>
+    <tr><td>Ctrl+T</td><td>Show or hide the Toolbox</td></tr>
+    <tr><td>Ins</td><td>Add the selected item to Market Watch</td></tr>
+    <tr><td>A</td><td>New alert for the selected item</td></tr>
+    <tr><td>F5</td><td>Refresh data</td></tr>
+  </table>
+  <p class="muted">Right-click a row for more actions. Double-click the chart to reset zoom.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
